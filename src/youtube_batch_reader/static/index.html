@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Batch Reader</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 720px;
+    margin: 40px auto;
+    padding: 0 20px;
+    color: #333;
+    line-height: 1.6;
+  }
+  h1 { margin-bottom: 8px; font-size: 1.5rem; }
+  .subtitle { color: #666; margin-bottom: 24px; font-size: 0.9rem; }
+  .input-group {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+  input[type="text"] {
+    flex: 1;
+    padding: 10px 14px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 1rem;
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #4a90d9;
+    box-shadow: 0 0 0 2px rgba(74, 144, 217, 0.2);
+  }
+  button {
+    padding: 10px 20px;
+    background: #4a90d9;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 1rem;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover { background: #3a7bc8; }
+  button:disabled { background: #aaa; cursor: not-allowed; }
+  #status {
+    padding: 12px 16px;
+    border-radius: 6px;
+    margin-bottom: 16px;
+    display: none;
+    font-size: 0.95rem;
+  }
+  #status.info { display: block; background: #e8f0fe; color: #1a56db; }
+  #status.error { display: block; background: #fee; color: #c00; }
+  #status.success { display: block; background: #e6f9e6; color: #1a7a1a; }
+  #progress-list {
+    list-style: none;
+    margin-bottom: 24px;
+  }
+  #progress-list li {
+    padding: 6px 0;
+    border-bottom: 1px solid #eee;
+    font-size: 0.9rem;
+  }
+  .ok::before { content: "\2713 "; color: #1a7a1a; font-weight: bold; }
+  .fail::before { content: "\2717 "; color: #c00; font-weight: bold; }
+  .fail .reason { color: #888; font-size: 0.85rem; margin-left: 4px; }
+  .loading::before { content: "\25CB "; color: #888; }
+  #download-area { display: none; margin-top: 16px; }
+  #download-btn {
+    background: #1a7a1a;
+    font-size: 1.1rem;
+    padding: 12px 28px;
+  }
+  #download-btn:hover { background: #146014; }
+  .summary { color: #666; font-size: 0.9rem; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<h1>YouTube Batch Reader</h1>
+<p class="subtitle">YouTube動画の字幕をMarkdownファイルに変換</p>
+
+<div class="input-group">
+  <input type="text" id="url-input" placeholder="YouTubeのURLを入力 (プレイリスト / 動画)">
+  <button id="start-btn" onclick="startJob()">取得開始</button>
+</div>
+
+<div id="status"></div>
+<ul id="progress-list"></ul>
+<div id="download-area">
+  <button id="download-btn" onclick="downloadResult()">Markdownをダウンロード</button>
+  <p class="summary" id="summary-text"></p>
+</div>
+
+<script>
+let currentJobId = null;
+
+function setStatus(text, type) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = type;
+}
+
+function resetUI() {
+  document.getElementById('progress-list').innerHTML = '';
+  document.getElementById('download-area').style.display = 'none';
+  document.getElementById('status').className = '';
+  document.getElementById('status').style.display = 'none';
+}
+
+async function startJob() {
+  const url = document.getElementById('url-input').value.trim();
+  if (!url) return;
+
+  resetUI();
+  const btn = document.getElementById('start-btn');
+  btn.disabled = true;
+  setStatus('ジョブを開始しています...', 'info');
+
+  try {
+    const res = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: url}),
+    });
+    if (!res.ok) throw new Error('ジョブの作成に失敗しました');
+    const data = await res.json();
+    currentJobId = data.job_id;
+    listenToEvents(currentJobId);
+  } catch(e) {
+    setStatus(e.message, 'error');
+    btn.disabled = false;
+  }
+}
+
+function listenToEvents(jobId) {
+  const source = new EventSource('/api/jobs/' + jobId);
+  const list = document.getElementById('progress-list');
+
+  source.addEventListener('extracting', function(e) {
+    const d = JSON.parse(e.data);
+    setStatus(d.message, 'info');
+  });
+
+  source.addEventListener('extracted', function(e) {
+    const d = JSON.parse(e.data);
+    setStatus(d.message, 'info');
+  });
+
+  source.addEventListener('progress', function(e) {
+    const d = JSON.parse(e.data);
+    setStatus(`字幕を取得中... [${d.current}/${d.total}]`, 'info');
+
+    const li = document.createElement('li');
+    if (d.status === 'ok') {
+      li.className = 'ok';
+      li.textContent = d.title;
+    } else {
+      li.className = 'fail';
+      li.innerHTML = d.title + '<span class="reason">- ' + (d.error || '取得失敗') + '</span>';
+    }
+    list.appendChild(li);
+    li.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  });
+
+  source.addEventListener('complete', function(e) {
+    const d = JSON.parse(e.data);
+    source.close();
+    setStatus('完了!', 'success');
+    document.getElementById('download-area').style.display = 'block';
+    document.getElementById('summary-text').textContent =
+      `${d.total}件中 ${d.success}件の字幕を取得 (${d.failed}件失敗)`;
+    document.getElementById('start-btn').disabled = false;
+  });
+
+  source.addEventListener('error', function(e) {
+    try {
+      const d = JSON.parse(e.data);
+      setStatus(d.message, 'error');
+    } catch {
+      setStatus('接続が切断されました', 'error');
+    }
+    source.close();
+    document.getElementById('start-btn').disabled = false;
+  });
+}
+
+function downloadResult() {
+  if (!currentJobId) return;
+  window.location.href = '/api/jobs/' + currentJobId + '/download';
+}
+
+document.getElementById('url-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') startJob();
+});
+</script>
+
+</body>
+</html>

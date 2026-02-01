@@ -24,6 +24,41 @@ uv run youtube-batch-reader "https://www.youtube.com/playlist?list=PLxxxxx" -o o
 
 `-o` を省略した場合、`YYYY-MM-DD_プレイリスト名.md` の形式で出力されます。
 
+## Web UI
+
+ブラウザから操作できるWebインターフェースも用意しています。
+
+```bash
+uv run youtube-batch-reader-server
+```
+
+`http://localhost:8000` にアクセスすると、URLを入力して字幕取得の進捗をリアルタイムで確認しながらMarkdownをダウンロードできます。
+
+### API エンドポイント
+
+| メソッド | パス | 説明 |
+|---------|------|------|
+| `GET` | `/` | Web UI画面 |
+| `POST` | `/api/jobs` | ジョブ作成。`{"url": "..."}` を送信 |
+| `GET` | `/api/jobs/{job_id}` | SSEで進捗をストリーミング |
+| `GET` | `/api/jobs/{job_id}/download` | 完成したMarkdownをダウンロード |
+
+#### 使用例 (curl)
+
+```bash
+# ジョブ作成
+curl -X POST http://localhost:8000/api/jobs \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://www.youtube.com/watch?v=xxxxx"}'
+# => {"job_id": "xxxx-xxxx-xxxx"}
+
+# 進捗確認 (SSE)
+curl -N http://localhost:8000/api/jobs/{job_id}
+
+# ダウンロード
+curl -o output.md http://localhost:8000/api/jobs/{job_id}/download
+```
+
 ## 出力フォーマット
 
 ```markdown

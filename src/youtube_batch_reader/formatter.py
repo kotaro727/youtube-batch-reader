@@ -9,23 +9,26 @@ from .extractor import VideoInfo
 
 def build_markdown(
     playlist_title: str | None,
-    videos: list[tuple[VideoInfo, str | None]],
+    videos: list[tuple[VideoInfo, str | None, str | None]],
 ) -> str:
-    """Build a Markdown document from video info and transcripts."""
+    """Build a Markdown document from video info and transcripts.
+
+    Each video tuple is (VideoInfo, transcript_text, error_message).
+    """
     lines: list[str] = []
 
     if playlist_title:
         lines.append(f"# プレイリスト: {playlist_title}")
         lines.append("")
 
-    for i, (video, transcript) in enumerate(videos, start=1):
+    for i, (video, transcript, error) in enumerate(videos, start=1):
         lines.append(f"## {i}. {video.title} ({video.url})")
         lines.append("")
 
         if transcript:
             lines.append(transcript)
         else:
-            lines.append("(字幕を取得できませんでした)")
+            lines.append(f"({error or '字幕を取得できませんでした'})")
 
         lines.append("")
         lines.append("---")

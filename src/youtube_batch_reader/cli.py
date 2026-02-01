@@ -53,7 +53,7 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Found {video_count} video(s) in '{label}'", file=sys.stderr)
 
     # Step 2: Fetch transcripts
-    videos_with_transcripts: list[tuple[VideoInfo, str | None]] = []
+    videos_with_transcripts: list[tuple[VideoInfo, str | None, str | None]] = []
     skipped = 0
 
     for i, video in enumerate(result.videos, start=1):
@@ -61,14 +61,14 @@ def main(argv: list[str] | None = None) -> None:
             f"  [{i}/{video_count}] Fetching transcript: {video.title}",
             file=sys.stderr,
         )
-        transcript = fetch_transcript(video.video_id)
-        if transcript is None:
+        tr = fetch_transcript(video.video_id)
+        if tr.text is None:
             print(
-                f"  WARNING: No transcript available for '{video.title}'",
+                f"  WARNING: {video.title} — {tr.error}",
                 file=sys.stderr,
             )
             skipped += 1
-        videos_with_transcripts.append((video, transcript))
+        videos_with_transcripts.append((video, tr.text, tr.error))
 
     # Step 3: Build and write Markdown
     markdown = build_markdown(result.title, videos_with_transcripts)
