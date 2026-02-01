@@ -21,13 +21,15 @@ def fetch_transcript(video_id: str) -> str | None:
 
     # Prefer manually created, then auto-generated
     transcript = None
-    try:
-        transcript = transcript_list.find_manually_created_transcript()
-    except Exception:
-        try:
-            transcript = transcript_list.find_generated_transcript()
-        except Exception:
-            return None
+    manual = [t for t in transcript_list if not t.is_generated]
+    generated = [t for t in transcript_list if t.is_generated]
+
+    if manual:
+        transcript = manual[0]
+    elif generated:
+        transcript = generated[0]
+    else:
+        return None
 
     try:
         fetched = transcript.fetch()
