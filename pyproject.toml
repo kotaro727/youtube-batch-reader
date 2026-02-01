@@ -1,0 +1,25 @@
+[project]
+name = "youtube-batch-reader"
+version = "0.1.0"
+description = "Export YouTube playlist transcripts to a single Markdown file"
+readme = "README.md"
+authors = [
+    { name = "suzukikoutarou", email = "kotarosz727@gmail.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "yt-dlp>=2024.0.0",
+    "youtube-transcript-api>=1.0.0",
+]
+
+[project.scripts]
+youtube-batch-reader = "youtube_batch_reader.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.8.22,<0.9.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
