@@ -9,6 +9,12 @@ def _make_transcript(is_generated: bool):
     return t
 
 
+def _make_named_exception(cls_name: str, msg: str = "") -> Exception:
+    """Create an exception whose class name matches cls_name."""
+    exc_cls = type(cls_name, (Exception,), {})
+    return exc_cls(msg)
+
+
 @patch("youtube_batch_reader.transcript.TextFormatter")
 @patch("youtube_batch_reader.transcript.YouTubeTranscriptApi")
 def test_fetch_transcript_manual_preferred(mock_api_class, mock_fmt_class):
@@ -59,7 +65,8 @@ def test_fetch_transcript_returns_error_when_unavailable(mock_api_class):
 
     result = fetch_transcript("test_id")
     assert result.text is None
-    assert result.error == "字幕が無効になっているか、動画が非公開です"
+    assert result.error is not None
+    assert "字幕一覧の取得に失敗しました" in result.error
 
 
 @patch("youtube_batch_reader.transcript.YouTubeTranscriptApi")
@@ -91,4 +98,29 @@ def test_fetch_transcript_returns_error_on_fetch_failure(mock_api_class, mock_fm
 
     result = fetch_transcript("test_id")
     assert result.text is None
-    assert result.error == "字幕データの取得中にエラーが発生しました"
+    assert result.error is not None
+    assert "字幕データの取得に失敗しました" in result.error
+
+
+@patch("youtube_batch_reader.transcript.YouTubeTranscriptApi")
+def test_fetch_transcript_ip_blocked(mock_api_class):
+    mock_api = MagicMock()
+    mock_api_class.return_value = mock_api
+    mock_api.list.side_effect = _make_named_exception("IpBlocked", "blocked")
+
+    result = fetch_transcript("test_id")
+    assert result.text is None
+    assert result.error is not None
+    assert "IPがブロック" in result.error
+
+
+@patch("youtube_batch_reader.transcript.YouTubeTranscriptApi")
+def test_fetch_transcript_transcripts_disabled(mock_api_class):
+    mock_api = MagicMock()
+    mock_api_class.return_value = mock_api
+    mock_api.list.side_effect = _make_named_exception("TranscriptsDisabled", "disabled")
+
+    result = fetch_transcript("test_id")
+    assert result.text is None
+    assert result.error is not None
+    assert "字幕が無効" in result.error

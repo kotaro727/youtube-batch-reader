@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
 
 from youtube_transcript_api import YouTubeTranscriptApi
@@ -16,6 +17,30 @@ class TranscriptResult:
     error: str | None  # None means success
 
 
+_IP_BLOCKED_CLASSES = ("IpBlocked", "RequestBlocked")
+
+
+def _classify_error(e: Exception, phase: str, video_id: str) -> str:
+    """Return a user-facing Japanese error message based on exception type."""
+    cls = type(e).__name__
+    print(f"  DEBUG [{phase}] {video_id}: {cls}: {e}", file=sys.stderr)
+
+    if cls in _IP_BLOCKED_CLASSES:
+        return "YouTubeにIPがブロックされています。時間をおいて再試行してください"
+    if cls == "TranscriptsDisabled":
+        return "この動画では字幕が無効になっています"
+    if cls == "NoTranscriptFound":
+        return "利用可能な字幕が見つかりませんでした"
+    if cls == "VideoUnavailable":
+        return "動画が非公開または削除されています"
+    if cls == "TooManyRequests":
+        return "リクエスト過多です。時間をおいて再試行してください"
+
+    if phase == "list":
+        return f"字幕一覧の取得に失敗しました ({cls})"
+    return f"字幕データの取得に失敗しました ({cls})"
+
+
 def fetch_transcript(video_id: str) -> TranscriptResult:
     """Fetch the transcript for a YouTube video.
 
@@ -26,8 +51,8 @@ def fetch_transcript(video_id: str) -> TranscriptResult:
 
     try:
         transcript_list = ytt_api.list(video_id)
-    except Exception:
-        return TranscriptResult(text=None, error="字幕が無効になっているか、動画が非公開です")
+    except Exception as e:
+        return TranscriptResult(text=None, error=_classify_error(e, "list", video_id))
 
     # Prefer manually created, then auto-generated
     transcript = None
@@ -46,5 +71,5 @@ def fetch_transcript(video_id: str) -> TranscriptResult:
         formatter = TextFormatter()
         text = formatter.format_transcript(fetched)
         return TranscriptResult(text=text, error=None)
-    except Exception:
-        return TranscriptResult(text=None, error="字幕データの取得中にエラーが発生しました")
+    except Exception as e:
+        return TranscriptResult(text=None, error=_classify_error(e, "fetch", video_id))
